@@ -1,0 +1,555 @@
+openapi: 3.1.0
+info:
+  title: LiveUX FileManager HTTP Protocol
+  version: 1.0.0
+  summary: Language-agnostic HTTP/JSON/Media protocol for LiveUX FileManager frontends and backends.
+  description: |
+    Canonical protocol implemented by LiveUX FileManager backends (Pure PHP, Symfony Bundle,
+    Node.js/Next.js, Go, Rust) and consumed by `@liveux/file-manager` (TypeScript, React,
+    Vite, Next.js, Web Components, Vanilla HTML).
+
+    All state-changing endpoints MUST enforce:
+    - CSRF validation (`X-LiveUX-FM-CSRF` header or `_token` form field) unless explicitly disabled.
+    - Fail-closed authorization (`403 Forbidden`) per profile, volume, path, and target path.
+    - Path normalization & symlink confinement (reject `..`, NUL bytes, control chars, dot-segments).
+    - Safe media delivery headers (`X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox` on inline/untrusted previews, `Cache-Control: private, no-store` on authenticated API responses).
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: /{basePath}
+    description: Mounted LiveUX FileManager API prefix
+    variables:
+      basePath:
+        default: _liveux-file-manager
+
+components:
+  securitySchemes:
+    CsrfHeader:
+      type: apiKey
+      in: header
+      name: X-LiveUX-FM-CSRF
+      description: Anti-CSRF token required on all POST requests.
+  parameters:
+    ProfileQuery:
+      name: profile
+      in: query
+      schema:
+        type: string
+        default: default
+    VolumeQuery:
+      name: volume
+      in: query
+      schema:
+        type: string
+    PathQuery:
+      name: path
+      in: query
+      schema:
+        type: string
+        default: ""
+    LocaleQuery:
+      name: locale
+      in: query
+      schema:
+        type: string
+        default: en
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [ok, error]
+      properties:
+        ok:
+          type: boolean
+          const: false
+        error:
+          type: string
+        code:
+          type: string
+        usage:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsageReference'
+    Breadcrumb:
+      type: object
+      required: [label, path]
+      properties:
+        label:
+          type: string
+        path:
+          type: string
+    QuotaSummary:
+      type: object
+      required: [enabled, usedBytes, maxBytes, remainingBytes, percent, usedFormatted, maxFormatted, remainingFormatted]
+      properties:
+        enabled: { type: boolean }
+        usedBytes: { type: integer, minimum: 0 }
+        maxBytes: { type: integer, minimum: 0 }
+        remainingBytes: { type: integer, minimum: 0 }
+        percent: { type: number, minimum: 0 }
+        usedFormatted: { type: string }
+        maxFormatted: { type: string }
+        remainingFormatted: { type: string }
+    FileItem:
+      type: object
+      required: [kind, name, path, size, mime, ext, lastModified]
+      properties:
+        kind: { type: string, enum: [file, folder] }
+        name: { type: string }
+        path: { type: string }
+        size: { type: integer, minimum: 0 }
+        mime: { type: string }
+        ext: { type: string }
+        lastModified: { type: integer }
+        createdAt: { type: integer, nullable: true }
+        url: { type: string, nullable: true }
+        downloadUrl: { type: string, nullable: true }
+        thumbUrl: { type: string, nullable: true }
+        width: { type: integer, nullable: true }
+        height: { type: integer, nullable: true }
+        isImage: { type: boolean }
+        color: { type: string, nullable: true }
+        icon: { type: string, nullable: true }
+        pinned: { type: boolean }
+        itemCount: { type: integer, nullable: true }
+        alt: { type: string, nullable: true }
+        title: { type: string, nullable: true }
+        caption: { type: string, nullable: true }
+        tags:
+          type: array
+          items: { type: string }
+        focalPoint:
+          type: object
+          nullable: true
+          properties:
+            x: { type: number, minimum: 0, maximum: 100 }
+            y: { type: number, minimum: 0, maximum: 100 }
+    TreeNode:
+      type: object
+      required: [name, path, hasChildren]
+      properties:
+        name: { type: string }
+        path: { type: string }
+        hasChildren: { type: boolean }
+        color: { type: string, nullable: true }
+        icon: { type: string, nullable: true }
+        pinned: { type: boolean }
+        itemCount: { type: integer, nullable: true }
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/TreeNode'
+    TrashEntry:
+      type: object
+      required: [id, name, originalPath, kind, size, deletedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        originalPath: { type: string }
+        kind: { type: string, enum: [file, folder] }
+        size: { type: integer }
+        mime: { type: string }
+        deletedAt: { type: integer }
+    UsageReference:
+      type: object
+      required: [entity, label]
+      properties:
+        entity: { type: string }
+        id: { type: string }
+        label: { type: string }
+        field: { type: string }
+        url: { type: string, nullable: true }
+    ListResponse:
+      type: object
+      required: [ok, volume, path, breadcrumbs, items, total, page, perPage, totalPages]
+      properties:
+        ok: { type: boolean, const: true }
+        volume: { type: string }
+        volumeLabel: { type: string }
+        path: { type: string }
+        fallbackApplied: { type: boolean }
+        recursive: { type: boolean }
+        serverPaginated: { type: boolean }
+        filterApplied: { type: boolean }
+        breadcrumbs:
+          type: array
+          items: { $ref: '#/components/schemas/Breadcrumb' }
+        urlBases:
+          type: object
+          nullable: true
+          properties:
+            download: { type: string, nullable: true }
+            thumb: { type: string, nullable: true }
+        items:
+          type: array
+          description: Standard FileItem objects or compact tuples when compact=1.
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/FileItem'
+              - type: array
+        total: { type: integer }
+        page: { type: integer }
+        perPage: { type: integer }
+        totalPages: { type: integer }
+        fromCache: { type: boolean }
+        durationMs: { type: number }
+        quota:
+          oneOf:
+            - $ref: '#/components/schemas/QuotaSummary'
+            - type: 'null'
+    ActionRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum:
+            - createFolder
+            - rename
+            - clone
+            - move
+            - bulkMove
+            - checkUsage
+            - delete
+            - restoreTrash
+            - purgeTrash
+            - emptyTrash
+            - saveMetadata
+            - saveFileMetadata
+            - togglePin
+            - extractZip
+            - createShareLink
+            - suggestFileMetadata
+            - quotaDetails
+            - clearCache
+            - importUrl
+            - abortUpload
+        profile: { type: string, default: default }
+        volume: { type: string, nullable: true }
+        locale: { type: string, nullable: true }
+      additionalProperties: true
+
+paths:
+  /api/list:
+    get:
+      summary: List directory contents (supports hybrid client/server pagination, deep search, ETag/304, compact tuples)
+      parameters:
+        - $ref: '#/components/parameters/ProfileQuery'
+        - $ref: '#/components/parameters/VolumeQuery'
+        - $ref: '#/components/parameters/PathQuery'
+        - $ref: '#/components/parameters/LocaleQuery'
+        - name: page
+          in: query
+          schema: { type: integer, default: 1, minimum: 1 }
+        - name: perPage
+          in: query
+          schema: { type: integer, default: 24, minimum: 1, maximum: 500 }
+        - name: sortBy
+          in: query
+          schema: { type: string, enum: [name, size, date, type], default: name }
+        - name: sortDir
+          in: query
+          schema: { type: string, enum: [asc, desc], default: asc }
+        - name: type
+          in: query
+          schema: { type: string, enum: [all, folder, image, doc, video], default: all }
+        - name: search
+          in: query
+          schema: { type: string, default: "" }
+        - name: recursive
+          in: query
+          schema: { type: string, enum: ["0", "1"], default: "0" }
+        - name: compact
+          in: query
+          schema: { type: string, enum: ["0", "1"], default: "0" }
+      responses:
+        '200':
+          description: Directory listing payload
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListResponse' }
+        '304':
+          description: Not Modified (matching ETag)
+        '403':
+          description: Access denied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /api/tree:
+    get:
+      summary: Return folder hierarchy for sidebar tree and move/copy modal
+      parameters:
+        - $ref: '#/components/parameters/ProfileQuery'
+        - $ref: '#/components/parameters/VolumeQuery'
+        - $ref: '#/components/parameters/PathQuery'
+        - name: full
+          in: query
+          schema: { type: string, enum: ["0", "1"], default: "0" }
+      responses:
+        '200':
+          description: Folder tree response
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, volume, folders]
+                properties:
+                  ok: { type: boolean, const: true }
+                  volume: { type: string }
+                  folders:
+                    type: array
+                    items: { $ref: '#/components/schemas/TreeNode' }
+
+  /api/trash:
+    get:
+      summary: List items in recycle bin / trash
+      parameters:
+        - $ref: '#/components/parameters/ProfileQuery'
+        - $ref: '#/components/parameters/VolumeQuery'
+        - $ref: '#/components/parameters/LocaleQuery'
+      responses:
+        '200':
+          description: Trash entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, entries]
+                properties:
+                  ok: { type: boolean, const: true }
+                  entries:
+                    type: array
+                    items: { $ref: '#/components/schemas/TrashEntry' }
+
+  /api/preview-text:
+    get:
+      summary: Safe UTF-8 text/code preview (max 64 KiB, allowlisted text extensions only)
+      parameters:
+        - $ref: '#/components/parameters/ProfileQuery'
+        - $ref: '#/components/parameters/VolumeQuery'
+        - $ref: '#/components/parameters/PathQuery'
+        - $ref: '#/components/parameters/LocaleQuery'
+      responses:
+        '200':
+          description: Text content preview
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, content, truncated, size, ext]
+                properties:
+                  ok: { type: boolean, const: true }
+                  content: { type: string }
+                  truncated: { type: boolean }
+                  size: { type: integer }
+                  ext: { type: string }
+
+  /api/i18n:
+    get:
+      summary: Serve full UI translation dictionary for requested locale (ETag-cached)
+      parameters:
+        - $ref: '#/components/parameters/ProfileQuery'
+        - $ref: '#/components/parameters/LocaleQuery'
+      responses:
+        '200':
+          description: Flattened key-value translation catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, locale, messages]
+                properties:
+                  ok: { type: boolean, const: true }
+                  locale: { type: string }
+                  messages:
+                    type: object
+                    additionalProperties: { type: string }
+
+  /api/action:
+    post:
+      summary: Dispatch file/folder mutation or query action (20 commands)
+      security:
+        - CsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActionRequest' }
+      responses:
+        '200':
+          description: Action succeeded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean, const: true }
+                  message: { type: string }
+                additionalProperties: true
+        '403':
+          description: Forbidden or invalid CSRF
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: Domain or validation error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /upload:
+    post:
+      summary: Upload single file or resumable file chunk via multipart/form-data
+      security:
+        - CsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+                profile: { type: string, default: default }
+                volume: { type: string }
+                path: { type: string, default: "" }
+                uploadId: { type: string }
+                chunkIndex: { type: integer }
+                totalChunks: { type: integer }
+                originalName: { type: string }
+      responses:
+        '200':
+          description: Upload or chunk accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean, const: true }
+                  completed: { type: boolean }
+                  file: { $ref: '#/components/schemas/FileItem' }
+
+  /upload/presign:
+    post:
+      summary: Initiate direct-to-cloud (S3/R2/GCS) presigned upload
+      security:
+        - CsrfHeader: []
+      responses:
+        '200':
+          description: Presigned upload URL(s)
+
+  /upload/presign/complete:
+    post:
+      summary: Finalize direct-to-cloud presigned upload
+      security:
+        - CsrfHeader: []
+      responses:
+        '200':
+          description: Finalized FileItem
+
+  /upload/presign/abort:
+    post:
+      summary: Abort in-progress presigned upload
+      security:
+        - CsrfHeader: []
+      responses:
+        '200':
+          description: Aborted confirmation
+
+  /image-edit:
+    post:
+      summary: Save edited raster image (crop, rotate, flip, resize) as overwrite or new copy
+      security:
+        - CsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+                profile: { type: string }
+                volume: { type: string }
+                path: { type: string }
+                mode: { type: string, enum: [overwrite, copy] }
+                outputName: { type: string }
+      responses:
+        '200':
+          description: Saved edited image metadata
+
+  /download:
+    get:
+      summary: Stream file content (supports HTTP Range, inline preview with CSP sandbox, or attachment)
+      parameters:
+        - $ref: '#/components/parameters/ProfileQuery'
+        - $ref: '#/components/parameters/VolumeQuery'
+        - $ref: '#/components/parameters/PathQuery'
+        - name: inline
+          in: query
+          schema: { type: string, enum: ["0", "1"], default: "0" }
+      responses:
+        '200':
+          description: File binary stream
+        '206':
+          description: Partial content (Byte Range)
+
+  /share:
+    get:
+      summary: Serve HMAC-signed expiring public share link
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Shared file stream
+        '403':
+          description: Invalid or expired signature
+
+  /zip:
+    post:
+      summary: Download multiple selected files/folders as a streamed ZIP archive
+      security:
+        - CsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paths]
+              properties:
+                profile: { type: string }
+                volume: { type: string }
+                paths:
+                  type: array
+                  items: { type: string }
+      responses:
+        '200':
+          description: ZIP archive binary stream
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+
+  /thumb:
+    get:
+      summary: Generate and serve cached WebP/JPEG thumbnail
+      parameters:
+        - $ref: '#/components/parameters/ProfileQuery'
+        - $ref: '#/components/parameters/VolumeQuery'
+        - $ref: '#/components/parameters/PathQuery'
+        - name: w
+          in: query
+          schema: { type: integer, default: 320 }
+        - name: h
+          in: query
+          schema: { type: integer, default: 240 }
+      responses:
+        '200':
+          description: Thumbnail image

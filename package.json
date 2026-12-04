@@ -1,0 +1,27 @@
+{
+  "name": "@liveux/file-manager-spec",
+  "version": "1.0.0",
+  "description": "Official OpenAPI 3.1 protocol specification, 12-language i18n JSON catalogs, 6 SVG icon sets, and HTTP/Security conformance test suite for the LiveUX FileManager ecosystem (PHP, Symfony, TypeScript/Next.js, Go, Rust).",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LiveUX/file-manager-spec.git"
+  },
+  "files": [
+    "openapi.yaml",
+    "i18n/",
+    "icons/",
+    "conformance/",
+    "docs/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/i18n-parity.test.mjs",
+    "conformance": "node conformance/run.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
