@@ -19,7 +19,7 @@
 | `LiveUX/file-manager-js` | TypeScript, React, Vite, Next.js, Web Components | Framework-agnostic UI core, React/Next bindings, Node/Edge server adapter, 9 editor adapters |
 | [`LiveUX/file-manager-playground`](https://github.com/LiveUX/file-manager-playground) | Pure HTML/CSS/JS ([Live Demo](https://liveux.github.io/file-manager-playground/)) | Zero-backend live interactive playground (IndexedDB) + 12-language demo |
 | `LiveUX/file-manager-php` | Pure PHP 8.3+ (PSR-7/14/16 + SAPI) | Framework-agnostic PHP backend (zero external deps for local disk; optional Flysystem for S3/R2/GCS) |
-| `LiveUX/file-manager-bundle` | Symfony 6.4/7.x/8.x | Full Symfony UX TwigComponent + EasyAdmin + Doctrine + Symfony AI bundle |
+| `LiveUX/FileManagerBundle` | Symfony 6.4/7.x/8.x | Full Symfony UX TwigComponent + EasyAdmin + Doctrine + Symfony AI bundle |
 | `LiveUX/file-manager-go` | Go (`net/http`, `os.OpenRoot`) | High-performance Go backend adapter |
 | `LiveUX/file-manager-rs` | Rust (`tower`/`axum`, OpenDAL) | High-performance Rust backend crate |
 
